@@ -16,7 +16,7 @@ function validatePdf(file: Express.Multer.File): void {
   if (!file.buffer || file.buffer.length < 4) {
     throw new BadRequestException('File is empty or corrupted.');
   }
-  if (!file.buffer.subarray(0, 4).equals(PDF_MAGIC)) {
+  if (!file.buffer.subarray(0, 1024).includes(PDF_MAGIC)) {
     throw new BadRequestException(`File "${file.originalname}" is not a valid PDF (invalid file header).`);
   }
   if (file.size > MAX_FILE_SIZE) {
@@ -30,7 +30,7 @@ export class AppController {
   constructor(
     private readonly appService: AppService,
     private readonly documentExtractionService: DocumentExtractionService,
-  ) {}
+  ) { }
 
   @Get('health')
   getHealth() {

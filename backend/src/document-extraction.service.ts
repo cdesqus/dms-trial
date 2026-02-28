@@ -70,8 +70,8 @@ export class DocumentExtractionService {
     const filename = file.originalname;
 
     if (file.mimetype === 'application/pdf') {
-      const text = this.extractTextFromPdfBuffer(buffer);
-      if (text && text.trim().length > 50) {
+      const text = await this.extractTextFromPdfBuffer(buffer);
+      if (text && text.trim().length > 0) {
         this.logger.log(`Basic extraction: ${text.length} chars from ${filename}`);
         return `# ${filename}\n\n${text}`;
       }
@@ -81,7 +81,19 @@ export class DocumentExtractionService {
     return `# ${filename}\n\n[This document appears to be a scanned PDF or image. Text extraction requires AWS Textract. Please configure AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in your .env file.]\n\nFile size: ${file.size} bytes\nType: ${file.mimetype}`;
   }
 
-  private extractTextFromPdfBuffer(buffer: Buffer): string {
+  private async extractTextFromPdfBuffer(buffer: Buffer): Promise<string> {
+    // Phase 1: Try Formal Extraction (pdf-parse) for standard PDFs (e.g. MS Word/Excel exports)
+    try {
+      const pdfParse = require('pdf-parse');
+      const data = await pdfParse(buffer);
+      if (data && data.text && data.text.trim().length > 0) {
+        return data.text;
+      }
+    } catch (e) {
+      this.logger.debug(`pdf-parse failed (${e.message}), falling back to regex extraction...`);
+    }
+
+    // Phase 2: Fallback to Raw Regex Extraction for malformed PDFs (e.g. jsPDF exports)
     try {
       const content = buffer.toString('latin1');
       const texts: string[] = [];
@@ -114,6 +126,7 @@ export class DocumentExtractionService {
 
       return texts.join('\n');
     } catch (e) {
+      this.logger.error(`Regex fallback extraction failed: ${e.message}`);
       return '';
     }
   }

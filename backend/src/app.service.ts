@@ -54,8 +54,8 @@ Analyze both documents thoroughly and output strict JSON with this structure:
 Rules:
 - Be thorough: identify ALL differences including subtle wording changes, added/removed clauses, signature blocks, dates, amounts
 - Each difference should have a clear, human-readable explanation in English
-- If content exists only in revised (new addition), set originalText to null — count as newContent
-- If content was removed in revised, set revisedText to null — count as removedContent
+- If content exists only in revised (new addition), set originalText to null (JSON null, NOT string "null") — count as newContent
+- If content was removed in revised, set revisedText to null (JSON null, NOT string "null") — count as removedContent
 - If content was changed, show both originalText and revisedText — count as modifiedContent
 - totalDifferences = newContent + removedContent + modifiedContent
 - Executive summary must be professional and suitable for board-level presentation
@@ -63,27 +63,26 @@ Rules:
 - Always provide actionable recommendations
 - Keep explanations simple and clear for non-technical readers`;
 
-    const response = await this.openai.chat.completions.create({
-      model: 'gpt-4o-mini',
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: `=== ORIGINAL DOCUMENT ===\n${originalMarkdown}\n\n=== REVISED/TARGET DOCUMENT ===\n${targetMarkdown}` }
-      ],
-      response_format: { type: 'json_object' },
-      temperature: 0.1,
-    });
-
-    const content = response.choices[0].message.content;
     try {
-      return JSON.parse(content || '{}');
-    } catch (e) {
-      return {
-        similarityScore: 0,
-        executiveSummary: 'Error parsing AI response',
-        statistics: { totalDifferences: 0, newContent: 0, removedContent: 0, modifiedContent: 0 },
-        differences: [],
-        recommendations: [],
-      };
+      const response = await this.openai.chat.completions.create({
+        model: 'gpt-4o-mini',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: `=== ORIGINAL DOCUMENT ===\n${originalMarkdown}\n\n=== REVISED/TARGET DOCUMENT ===\n${targetMarkdown}` }
+        ],
+        response_format: { type: 'json_object' },
+        temperature: 0.1,
+      });
+
+      const content = response.choices[0].message.content;
+      const parsed = JSON.parse(content || '{}');
+      console.log('AI Response Analysis:', JSON.stringify(parsed, null, 2));
+      return parsed;
+    } catch (e: any) {
+      console.error('Error comparing documents via OpenAI API:', e);
+      throw new InternalServerErrorException(
+        `Failed to analyze documents. AI Engine Error: ${e.message || 'Unknown error'}`
+      );
     }
   }
 }

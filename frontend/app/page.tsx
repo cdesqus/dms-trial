@@ -56,8 +56,13 @@ export default function Home() {
       const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
       const res = await fetch(`${apiBase}/api/compare`, { method: "POST", body: fd });
       const data = await res.json();
-      if (data.error) { alert(data.error || data.message); } 
-      else { setResult(data); }
+      if (!res.ok) {
+        alert(data.message || data.error || `HTTP Error ${res.status}: Failed to compare documents.`);
+      } else if (data.error) {
+        alert(data.error || data.message);
+      } else {
+        setResult(data);
+      }
     } catch (err) {
       console.error(err);
       alert("Error comparing documents. Please try again.");
@@ -332,8 +337,12 @@ export default function Home() {
               <h3 className="text-lg font-bold text-blue-900 mb-4">🔍 Differences Found</h3>
               <div className="space-y-3">
                 {result.comparison.differences?.map((diff, idx) => {
-                  const isNew = !diff.originalText && diff.revisedText;
-                  const isRemoved = diff.originalText && !diff.revisedText;
+                  const getVal = (v: any) => !v || String(v).toLowerCase() === "null" || String(v).toLowerCase() === "none" || String(v).toLowerCase() === "n/a" || String(v).trim() === "" ? null : String(v);
+                  const origText = getVal(diff.originalText);
+                  const revText = getVal(diff.revisedText);
+
+                  const isNew = !origText && revText;
+                  const isRemoved = origText && !revText;
                   const cardBg = isNew ? "bg-green-50 border-green-200" : isRemoved ? "bg-red-50 border-red-200" : "bg-yellow-50 border-yellow-200";
                   const label = isNew ? "New Content" : isRemoved ? "Removed" : "Modified";
                   const labelBg = isNew ? "bg-green-200 text-green-800" : isRemoved ? "bg-red-200 text-red-800" : "bg-yellow-200 text-yellow-800";
@@ -344,16 +353,16 @@ export default function Home() {
                         <span className="font-semibold text-gray-800">#{idx + 1} — {diff.section}</span>
                         <span className={`text-xs px-2 py-1 rounded-full font-medium ${labelBg}`}>{label}</span>
                       </div>
-                      {diff.originalText && (
+                      {origText && (
                         <div className="mt-2 text-sm">
                           <span className="text-red-600 font-semibold text-xs uppercase">Original:</span>
-                          <div className="text-red-700 bg-red-100/50 px-3 py-2 rounded border border-red-200 mt-1">&quot;{diff.originalText}&quot;</div>
+                          <div className="text-red-700 bg-red-100/50 px-3 py-2 rounded border border-red-200 mt-1">&quot;{origText}&quot;</div>
                         </div>
                       )}
-                      {diff.revisedText && (
+                      {revText && (
                         <div className="mt-2 text-sm">
                           <span className="text-green-600 font-semibold text-xs uppercase">Revised:</span>
-                          <div className="text-green-700 bg-green-100/50 px-3 py-2 rounded border border-green-200 mt-1">&quot;{diff.revisedText}&quot;</div>
+                          <div className="text-green-700 bg-green-100/50 px-3 py-2 rounded border border-green-200 mt-1">&quot;{revText}&quot;</div>
                         </div>
                       )}
                       <p className="mt-2 text-sm text-gray-600">{diff.explanation}</p>
