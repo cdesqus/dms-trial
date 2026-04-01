@@ -41,6 +41,10 @@ const scoreBar = (s: number) => (s >= 90 ? "bg-green-500" : s >= 70 ? "bg-yellow
 export default function Home() {
   const [originalFile, setOriginalFile] = useState<File | null>(null);
   const [targetFile, setTargetFile] = useState<File | null>(null);
+  const [originalAttachments, setOriginalAttachments] = useState<File[]>([]);
+  const [targetAttachments, setTargetAttachments] = useState<File[]>([]);
+  const [showOriginalAtt, setShowOriginalAtt] = useState(false);
+  const [showTargetAtt, setShowTargetAtt] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ApiResult | null>(null);
 
@@ -52,6 +56,8 @@ export default function Home() {
     const fd = new FormData();
     fd.append("original", originalFile);
     fd.append("target", targetFile);
+    originalAttachments.forEach(file => fd.append("originalAttachment", file));
+    targetAttachments.forEach(file => fd.append("targetAttachment", file));
     try {
       const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
       const res = await fetch(`${apiBase}/api/compare`, { method: "POST", body: fd });
@@ -252,15 +258,57 @@ export default function Home() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
               <div className="border-2 border-dashed border-blue-200 rounded-lg p-6 hover:border-blue-400 transition-colors bg-blue-50/30">
                 <label className="block text-sm font-semibold text-blue-900 mb-2">📄 Original Document</label>
-                <p className="text-xs text-gray-500 mb-3">Upload the original / unsigned version (PDF only)</p>
-                <input type="file" accept=".pdf,application/pdf" onChange={(e) => setOriginalFile(e.target.files?.[0] || null)} className="w-full text-sm text-gray-600 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-100 file:text-blue-700 hover:file:bg-blue-200" required />
+                <p className="text-xs text-gray-500 mb-3">Upload the original version (PDF, JPG, PNG)</p>
+                <input type="file" accept=".pdf,application/pdf,image/jpeg,image/png,image/jpg" onChange={(e) => setOriginalFile(e.target.files?.[0] || null)} className="w-full text-sm text-gray-600 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-100 file:text-blue-700 hover:file:bg-blue-200" required />
                 {originalFile && <p className="mt-2 text-xs text-green-600 font-medium">✓ {originalFile.name}</p>}
+
+                <div className="mt-4">
+                  <button type="button" onClick={() => setShowOriginalAtt(!showOriginalAtt)} className="text-xs font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1 transition-colors">
+                    {showOriginalAtt ? "− Hide Attachments" : "+ Add Attachments (Max 3)"}
+                  </button>
+                </div>
+                {showOriginalAtt && (
+                  <div className="mt-3 pt-3 border-t border-blue-100">
+                    <label className="block text-sm font-semibold text-blue-800 mb-2">📎 Original Attachments</label>
+                    <p className="text-xs text-gray-500 mb-3">Upload up to 3 supporting documents</p>
+                    <input type="file" multiple accept=".pdf,application/pdf,image/jpeg,image/png,image/jpg" onChange={(e) => {
+                      const files = Array.from(e.target.files || []).slice(0, 3);
+                      setOriginalAttachments(files);
+                    }} className="w-full text-sm text-gray-600 file:mr-4 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100" />
+                    {originalAttachments.length > 0 && (
+                      <ul className="mt-2 text-xs text-green-600 font-medium space-y-1">
+                        {originalAttachments.map((f, i) => <li key={i}>✓ {f.name}</li>)}
+                      </ul>
+                    )}
+                  </div>
+                )}
               </div>
               <div className="border-2 border-dashed border-orange-200 rounded-lg p-6 hover:border-orange-400 transition-colors bg-orange-50/30">
                 <label className="block text-sm font-semibold text-orange-900 mb-2">📝 Revised / Signed Document</label>
-                <p className="text-xs text-gray-500 mb-3">Upload the revised or signed version (PDF only)</p>
-                <input type="file" accept=".pdf,application/pdf" onChange={(e) => setTargetFile(e.target.files?.[0] || null)} className="w-full text-sm text-gray-600 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-orange-100 file:text-orange-700 hover:file:bg-orange-200" required />
+                <p className="text-xs text-gray-500 mb-3">Upload the signed version or scan (PDF, JPG, PNG)</p>
+                <input type="file" accept=".pdf,application/pdf,image/jpeg,image/png,image/jpg" onChange={(e) => setTargetFile(e.target.files?.[0] || null)} className="w-full text-sm text-gray-600 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-orange-100 file:text-orange-700 hover:file:bg-orange-200" required />
                 {targetFile && <p className="mt-2 text-xs text-green-600 font-medium">✓ {targetFile.name}</p>}
+
+                <div className="mt-4">
+                  <button type="button" onClick={() => setShowTargetAtt(!showTargetAtt)} className="text-xs font-semibold text-orange-600 hover:text-orange-800 flex items-center gap-1 transition-colors">
+                    {showTargetAtt ? "− Hide Attachments" : "+ Add Attachments (Max 3)"}
+                  </button>
+                </div>
+                {showTargetAtt && (
+                  <div className="mt-3 pt-3 border-t border-orange-100">
+                    <label className="block text-sm font-semibold text-orange-800 mb-2">📎 Revised Attachments</label>
+                    <p className="text-xs text-gray-500 mb-3">Upload up to 3 signed supporting documents</p>
+                    <input type="file" multiple accept=".pdf,application/pdf,image/jpeg,image/png,image/jpg" onChange={(e) => {
+                      const files = Array.from(e.target.files || []).slice(0, 3);
+                      setTargetAttachments(files);
+                    }} className="w-full text-sm text-gray-600 file:mr-4 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-orange-50 file:text-orange-700 hover:file:bg-orange-100" />
+                    {targetAttachments.length > 0 && (
+                      <ul className="mt-2 text-xs text-green-600 font-medium space-y-1">
+                        {targetAttachments.map((f, i) => <li key={i}>✓ {f.name}</li>)}
+                      </ul>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
             <button type="submit" disabled={loading || !originalFile || !targetFile} className="w-full md:w-auto bg-blue-800 hover:bg-blue-900 text-white font-semibold py-3 px-8 rounded-lg disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors shadow-sm">

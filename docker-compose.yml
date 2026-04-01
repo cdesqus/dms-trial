@@ -29,3 +29,12 @@ services:
       - ./backend:/app
       - /app/node_modules
     command: npm run start:dev
+
+  ocr-service:
+    build:
+      context: ./ocr-service
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./ocr-service/.env

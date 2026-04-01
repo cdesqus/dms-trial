@@ -1,67 +1,52 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import * as FormData from 'form-data';
+import axios from 'axios';
 
 @Injectable()
 export class DocumentExtractionService {
   private readonly logger = new Logger(DocumentExtractionService.name);
-  private textractClient: any = null;
+  private ocrServiceUrl: string;
 
   constructor(private configService: ConfigService) {
-    this.initTextract();
-  }
-
-  private async initTextract() {
-    const accessKeyId = this.configService.get<string>('AWS_ACCESS_KEY_ID');
-    const secretAccessKey = this.configService.get<string>('AWS_SECRET_ACCESS_KEY');
-    const region = this.configService.get<string>('AWS_REGION') || 'us-east-1';
-
-    if (accessKeyId && secretAccessKey) {
-      try {
-        const { TextractClient } = await import('@aws-sdk/client-textract');
-        this.textractClient = new TextractClient({
-          region,
-          credentials: { accessKeyId, secretAccessKey },
-        });
-        this.logger.log('AWS Textract initialized successfully');
-      } catch (e) {
-        this.logger.warn('AWS SDK not available. Falling back to basic text extraction.');
-      }
-    } else {
-      this.logger.log('AWS credentials not configured. Using basic text extraction (OCR disabled).');
-    }
+    this.ocrServiceUrl = this.configService.get<string>('OCR_SERVICE_URL') || 'http://localhost:8000/extract';
   }
 
   async extractText(file: Express.Multer.File): Promise<string> {
-    if (this.textractClient) {
-      return this.extractWithTextract(file);
-    }
+    // We always try basic parsing first for pure digital PDFs (Fastest, 100% accurate)
+    // because this is an OCR fallback scenario.
     return this.extractBasic(file);
   }
 
-  private async extractWithTextract(file: Express.Multer.File): Promise<string> {
+  private async extractWithAWSTextract(file: Express.Multer.File): Promise<string> {
     try {
-      const { DetectDocumentTextCommand } = await import('@aws-sdk/client-textract');
+      this.logger.log(`Sending ${file.originalname} to Textract OCR Service at ${this.ocrServiceUrl}`);
 
-      const command = new DetectDocumentTextCommand({
-        Document: { Bytes: file.buffer },
+      const formData = new FormData();
+      formData.append('file', file.buffer, {
+        filename: file.originalname,
+        contentType: file.mimetype,
       });
 
-      const response = await this.textractClient.send(command);
+      const response = await axios.post(this.ocrServiceUrl, formData, {
+        headers: {
+          ...formData.getHeaders(),
+        },
+        maxContentLength: Infinity,
+        maxBodyLength: Infinity,
+      });
 
-      const lines: string[] = [];
-      for (const block of response.Blocks || []) {
-        if (block.BlockType === 'LINE' && block.Text) {
-          lines.push(block.Text);
-        }
+      if (response.data && response.data.lines) {
+        const lines: string[] = response.data.lines;
+        const extractedText = lines.join('\n');
+        this.logger.log(`AWS Textract extracted ${lines.length} lines from ${file.originalname}`);
+        return `# ${file.originalname}\n\n${extractedText}`;
+      } else {
+        throw new Error("Invalid response format from OCR service");
       }
-
-      const extractedText = lines.join('\n');
-      this.logger.log(`Textract extracted ${lines.length} lines from ${file.originalname}`);
-
-      return `# ${file.originalname}\n\n${extractedText}`;
     } catch (error) {
-      this.logger.error(`Textract failed for ${file.originalname}: ${error.message}`);
-      return this.extractBasic(file);
+      this.logger.error(`AWS Textract Service failed for ${file.originalname}: ${error.message}`);
+      return `# ${file.originalname}\n\n[OCR Engine Failed or Offline. Please check the Python Microservice.]\n\nFile size: ${file.size} bytes\nType: ${file.mimetype}`;
     }
   }
 
@@ -72,13 +57,14 @@ export class DocumentExtractionService {
     if (file.mimetype === 'application/pdf') {
       const text = await this.extractTextFromPdfBuffer(buffer);
       if (text && text.trim().length > 0) {
-        this.logger.log(`Basic extraction: ${text.length} chars from ${filename}`);
+        this.logger.log(`Basic extraction: ${text.length} chars from ${filename} (No OCR needed)`);
         return `# ${filename}\n\n${text}`;
       }
     }
 
-    this.logger.warn(`Could not extract text from ${filename}. Scanned document requires AWS Textract.`);
-    return `# ${filename}\n\n[This document appears to be a scanned PDF or image. Text extraction requires AWS Textract. Please configure AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in your .env file.]\n\nFile size: ${file.size} bytes\nType: ${file.mimetype}`;
+    // Phase 3: Scans & Handwriting (Fallback to AWS Textract)
+    this.logger.warn(`Could not extract pure digital text from ${filename}. Falling back to AI OCR.`);
+    return this.extractWithAWSTextract(file);
   }
 
   private async extractTextFromPdfBuffer(buffer: Buffer): Promise<string> {
